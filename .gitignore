@@ -1,0 +1,12 @@
+venv/
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+coverage/

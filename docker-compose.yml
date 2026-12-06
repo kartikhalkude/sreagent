@@ -1,0 +1,43 @@
+services:
+  checkout-service:
+    build: .
+    command: python scripts/start_app.py
+    ports:
+      - "8080:8080"
+    environment:
+      APP_URL: http://checkout-service:8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mcp-server:
+    build: .
+    command: python mcp_server/server.py
+    ports:
+      - "8081:8081"
+    environment:
+      APP_URL: http://checkout-service:8080
+    depends_on:
+      checkout-service:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - checkout-service
+
+  grafana:
+    image: grafana/grafana:latest
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/sre-dashboard.json:/var/lib/grafana/dashboards/sre-dashboard.json:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

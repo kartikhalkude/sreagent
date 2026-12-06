@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: demo-app
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/start_app.py
+    healthCheckPath: /health
+    envVars:
+      - key: MODE
+        value: local
+
+  - type: web
+    name: sre-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/start_sre_agent.py
+    healthCheckPath: /api/llm/config
+    envVars:
+      - key: MODE
+        value: render
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: LLM_MODEL
+        value: nvidia/nemotron-3-ultra:free
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: DEMO_APP_URL
+        sync: false
+      - key: MCP_URL
+        value: http://127.0.0.1:8081/mcp
+      - key: MCP_PORT
+        value: "8081"

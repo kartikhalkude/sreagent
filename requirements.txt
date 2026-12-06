@@ -1,0 +1,10 @@
+fastapi>=0.165,<1
+uvicorn>=0.34,<1
+prometheus-client>=0.21,<1
+httpx>=0.29,<1
+python-dotenv>=1,<2
+pytest>=9,<10
+pytest-asyncio>=1,<2
+google-adk==2.16.0
+mcp==2.3.0
+litellm>=1.84,<1.106.3

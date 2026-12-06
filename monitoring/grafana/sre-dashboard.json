@@ -1,0 +1,12 @@
+{
+  "title": "Checkout SRE Demo",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {"type":"stat","title":"Health","gridPos":{"h":6,"w":6,"x":0,"y":0},"targets":[{"expr":"service_health{service=\"checkout-service\"}","refId":"A"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]}}}},
+    {"type":"timeseries","title":"Request Rate","gridPos":{"h":8,"w":9,"x":6,"y":0},"targets":[{"expr":"sum(rate(http_requests_total[1m]))","refId":"A"}]},
+    {"type":"timeseries","title":"Error Rate","gridPos":{"h":8,"w":9,"x":15,"y":0},"targets":[{"expr":"sum(rate(http_request_errors_total[1m])) / sum(rate(http_requests_total[1m]))","refId":"A"}]},
+    {"type":"timeseries","title":"Latency P95","gridPos":{"h":8,"w":12,"x":0,"y":8},"targets":[{"expr":"histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le))","refId":"A"}]},
+    {"type":"stat","title":"Deployment Version","gridPos":{"h":8,"w":12,"x":12,"y":8},"targets":[{"expr":"deployment_version","refId":"A"}]}
+  ]
+}
