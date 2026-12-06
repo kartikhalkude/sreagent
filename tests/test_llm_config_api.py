@@ -43,3 +43,38 @@ def test_missing_api_token_is_reported():
     body = response.json()
     assert body["api_key_configured"] is False
     assert body["connection"] in ("Unavailable", "Not checked")
+
+
+def test_investigation_uses_runtime_configured_model(monkeypatch):
+    set_runtime_llm_config("openrouter", "configured/free-model", "sk-focused-test")
+
+    async def fake_mcp_call(name, arguments=None):
+        if name == "get_service_health_tool":
+            return {"available": True, "status_code": 200, "body": {"status": "pass"}}
+        if name == "get_metrics_tool":
+            return {"available": True, "error_rate": 0.0, "http_5xx": 0, "average_latency_seconds": 0.1}
+        if name == "get_recent_logs_tool":
+            return {"available": True, "logs": []}
+        if name == "get_current_deployment_tool":
+            return {"available": True, "deployment": {"current_version": "v1", "previous_version": None, "deployed_at": None}}
+        if name == "get_recent_deployments_tool":
+            return {"available": True, "deployments": []}
+        return {"available": False}
+
+    captured = {}
+
+    async def fake_generate(prompt, model, api_key, timeout=60.0):
+        captured.update(model=model, api_key=api_key)
+        return {"reasoning": "test reasoning", "confidence": "HIGH", "technical_rca": "test", "business_update": "test", "recommendations": [], "preventive_actions": []}
+
+    import app.api as api_module
+    import agent.openrouter_client as openrouter_module
+    monkeypatch.setattr(api_module, "mcp_call", fake_mcp_call)
+    monkeypatch.setattr(openrouter_module, "generate_openrouter_json", fake_generate)
+
+    response = client.post("/api/investigate")
+
+    assert response.status_code == 200
+    assert captured["model"] == "configured/free-model"
+    assert captured["api_key"] == "sk-focused-test"
+    assert response.json()["llm"]["model"] == "configured/free-model"

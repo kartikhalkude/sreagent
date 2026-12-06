@@ -337,10 +337,13 @@ WAITING
 
     llm_analysis = None
     llm_error = None
+    llm_config_metadata = None
     try:
-        from agent.model_config import get_llm_config
+        from agent.model_config import get_llm_config, get_llm_status
         from agent.openrouter_client import generate_openrouter_json
 
+        runtime_status = get_llm_status()
+        llm_config_metadata = {"provider": runtime_status["provider"], "model": runtime_status["model"]}
         config = get_llm_config()
         if config.provider == "openrouter":
             llm_prompt = f"""Analyze this MCP evidence and produce a professional incident analysis. Return JSON with keys: probable_root_cause, confidence, reasoning, technical_rca, business_update, recommendations, preventive_actions.
@@ -371,15 +374,15 @@ Before-remediation values are authoritative."""
         "recommended_action": "Rollback v2 → v1",
         "approval": "WAITING",
         "llm": {
-            "provider": os.getenv("LLM_PROVIDER", "openrouter"),
-            "model": os.getenv("LLM_MODEL", "nvidia/nemotron-3-ultra:free"),
+            "provider": llm_config_metadata["provider"] if llm_config_metadata else os.getenv("LLM_PROVIDER", "openrouter"),
+            "model": llm_config_metadata["model"] if llm_config_metadata else get_llm_status()["model"],
             "status": "available" if llm_analysis is not None else "unavailable",
             "error": llm_error,
             "technical_rca": llm_analysis.get("technical_rca") if llm_analysis else None,
             "business_update": llm_analysis.get("business_update") if llm_analysis else None,
             "recommendations": llm_analysis.get("recommendations") if llm_analysis else None,
             "preventive_actions": llm_analysis.get("preventive_actions") if llm_analysis else None,
-        },
+        }
     })
     add_activity("Root cause identified", f"Deployment v2 is the probable root cause; confidence {confidence}")
     return _investigation
