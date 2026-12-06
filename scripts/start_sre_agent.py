@@ -9,6 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import uvicorn
+from app.config import get_server_port
 
 
 def start_local_mcp():
@@ -17,7 +18,7 @@ def start_local_mcp():
 
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "10000"))
+    port = get_server_port(10000)
 
     if os.getenv("MODE", "render") == "render":
         os.environ.setdefault("APP_URL", os.getenv("DEMO_APP_URL", ""))

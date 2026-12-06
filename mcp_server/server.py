@@ -95,8 +95,8 @@ async def validate_recovery_tool() -> dict:
     return {"available": health.get("available") and metrics.get("available") and logs.get("available") and deployment.get("available"), "health": health, "metrics": metrics, "logs": logs, "deployment": deployment.get("deployment", {}), "database_connection_error_count": db_errors}
 
 async def run_http():
-    import os
-    await mcp.run_streamable_http_async(host="0.0.0.0", port=int(os.getenv("MCP_PORT", "8081")), streamable_http_path="/mcp", json_response=True)
+    from app.config import get_safe_int
+    await mcp.run_streamable_http_async(host="0.0.0.0", port=get_safe_int("MCP_PORT", 8081), streamable_http_path="/mcp", json_response=True)
 
 if __name__ == "__main__":
     import asyncio
