@@ -11,10 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@testing-library/react": "^16.3.0",
     "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "recharts": "^3.11.3"
   },
   "devDependencies": {
