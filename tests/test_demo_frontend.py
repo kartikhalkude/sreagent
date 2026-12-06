@@ -44,3 +44,16 @@ def test_frontend_spa_fallback_does_not_replace_api_routes():
     assert api_response.status_code == 404
     fallback = client.get("/demo-route")
     assert fallback.status_code == 200
+
+
+def test_scenarios_activate_and_reset():
+    activated = client.post("/demo/scenario/high_latency")
+    assert activated.status_code == 200
+    assert activated.json()["active_scenario"] == "high_latency"
+
+    checkout = client.get("/checkout")
+    assert checkout.status_code == 200
+
+    reset = client.post("/demo/reset")
+    assert reset.status_code == 200
+    assert reset.json()["deployment"]["active_scenario"] == "healthy"

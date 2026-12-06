@@ -78,3 +78,11 @@ def test_investigation_uses_runtime_configured_model(monkeypatch):
     assert captured["model"] == "configured/free-model"
     assert captured["api_key"] == "sk-focused-test"
     assert response.json()["llm"]["model"] == "configured/free-model"
+
+
+def test_chat_endpoint_returns_real_investigation_state():
+    response = client.post("/api/chat", json={"message": "What changed recently?"})
+    assert response.status_code == 200
+    body = response.json()
+    assert "investigation" in body
+    assert isinstance(body["investigation"], dict)

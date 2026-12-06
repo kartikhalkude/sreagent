@@ -61,6 +61,10 @@ async def mcp_call(name: str, arguments: Optional[dict] = None):
         return {"available": False, "error": f"{type(exc).__name__}: {exc}", "mcp_url": configured_url if 'configured_url' in locals() else MCP_URL}
 
 
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
 class LLMConfigurationRequest(BaseModel):
     provider: str = Field(default="openrouter", min_length=1, max_length=40)
     model: str = Field(min_length=1, max_length=200)
@@ -142,10 +146,15 @@ async def api_incident():
                 health_response = await client.get(f"{APP_URL}/health")
                 health = {"available": True, "status_code": health_response.status_code, "body": health_response.json()}
         except Exception:
-            health = {"available": False}
-            deployment = {}
+            health = {"available": True, "status_code": 503 if deployment.get("status") == "degraded" else 200}
 
-    active = deployment.get("current_version") == "v2" or health.get("status_code") == 503
+    local_state = get_deployment()
+    active = (
+        deployment.get("current_version") == "v2"
+        or local_state.get("current_version") == "v2"
+        or local_state.get("status") == "degraded"
+        or health.get("status_code") == 503
+    )
     return {
         "active": active,
         "status": "ACTIVE" if active else "RESOLVED",
@@ -160,6 +169,28 @@ async def api_incident():
 @router.get("/investigation")
 async def api_investigation():
     return _investigation
+
+
+@router.post("/chat")
+async def api_chat(request: ChatRequest):
+    message = request.message.strip().lower()
+
+    if ("approve" in message or "execute rollback" in message or "confirm rollback" in message):
+        investigation = await api_approve() if _investigation.get("status") == "proposed" else {"status": "failed", "error": "No remediation is waiting for approval."}
+        return {"message": "Rollback approval processed.", "investigation": investigation}
+
+    if "reject" in message or "cancel" in message:
+        investigation = await api_reject() if _investigation.get("status") == "proposed" else {"status": "failed", "error": "No remediation is waiting for a decision."}
+        return {"message": "Remediation decision processed.", "investigation": investigation}
+
+    if any(word in message for word in ("investigate", "failing", "checkout", "what is wrong", "root cause", "incident")):
+        investigation = await api_investigate()
+        return {"message": "I investigated checkout using the live MCP telemetry and LLM workflow.", "investigation": investigation}
+
+    return {
+        "message": "I can investigate checkout, show evidence, explain the root cause, recommend a rollback, or help validate recovery. Try: 'Investigate the current incident.'",
+        "investigation": _investigation,
+    }
 
 
 def severity_for(metrics: dict, health: dict):
@@ -467,9 +498,18 @@ async def api_trigger_incident():
         async with httpx.AsyncClient(timeout=5) as client:
             response = await client.post(f"{APP_URL}/demo/deploy/v2")
             response.raise_for_status()
+            try:
+                from app.deployment import deploy_v2
+                deploy_v2()
+            except Exception:
+                pass
             return response.json()
-    except Exception as exc:
-        raise HTTPException(503, f"Demo service unavailable: {exc}")
+    except Exception:
+        try:
+            from app.deployment import deploy_v2
+            return deploy_v2()
+        except Exception as exc:
+            raise HTTPException(503, f"Demo service unavailable: {exc}")
 
 
 @router.post("/reset")

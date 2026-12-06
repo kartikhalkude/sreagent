@@ -41,7 +41,14 @@ app = FastAPI(title="checkout-service", lifespan=lifespan)
 if MODE == "render":
     app.mount("/mcp", mcp_app)
 
-app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_origin_regex=r"https://.*\.onrender\.com",
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 from app.api import router as api_router
 app.include_router(api_router)
 
@@ -86,7 +93,12 @@ async def startup():
 @app.get("/health")
 async def health():
     state = get_deployment()
-    healthy = state["database_config"]["valid"]
+    healthy = (
+        state["active_scenario"] == "healthy"
+        and state["database_config"]["valid"]
+        and state["application_config"]["valid"]
+        and state["dependency"]["status"] == "available"
+    )
     SERVICE_HEALTH.labels("checkout-service").set(1 if healthy else 0)
     DEPLOYMENT_VERSION.labels("checkout-service", state["current_version"]).set(1)
     # Keep liveness available during a real application incident. Render restarts
@@ -102,11 +114,32 @@ async def health():
 async def checkout(request: Request):
     request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
     state = get_deployment()
-    if not state["database_config"]["valid"]:
+    scenario = state["active_scenario"]
+
+    if scenario == "bad_deployment" or not state["database_config"]["valid"]:
         await asyncio.sleep(0.08)
         log.error("Database connection failed", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "DatabaseConnectionError", "deployment_version": state["current_version"]})
         return JSONResponse(status_code=503, content={"error": "DatabaseConnectionError", "detail": "invalid database configuration", "deployment_version": state["current_version"]})
-    await asyncio.sleep(0.02)
+    if scenario == "dependency_failure":
+        await asyncio.sleep(0.18)
+        log.error("Dependency unavailable", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "DependencyUnavailable", "deployment_version": state["current_version"]})
+        return JSONResponse(status_code=502, content={"error": "DependencyUnavailable", "detail": "payments-api unavailable", "deployment_version": state["current_version"]})
+    if scenario == "invalid_configuration":
+        await asyncio.sleep(0.06)
+        log.error("Configuration validation failed", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "InvalidConfiguration", "deployment_version": state["current_version"]})
+        return JSONResponse(status_code=500, content={"error": "InvalidConfiguration", "detail": "invalid application configuration", "deployment_version": state["current_version"]})
+    if scenario == "error_spike":
+        await asyncio.sleep(0.03)
+        log.error("HTTP 5xx error spike", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "ErrorSpike", "deployment_version": state["current_version"]})
+        return JSONResponse(status_code=503, content={"error": "ErrorSpike", "detail": "sudden upstream 5xx increase", "deployment_version": state["current_version"]})
+    if scenario == "high_latency":
+        await asyncio.sleep(1.2)
+        log.warning("High processing latency", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "HighLatency", "deployment_version": state["current_version"]})
+    elif scenario == "traffic_spike":
+        await asyncio.sleep(0.75)
+        log.warning("Traffic overload detected", extra={"endpoint": "/checkout", "request_id": request_id, "error_type": "TrafficOverload", "deployment_version": state["current_version"]})
+    else:
+        await asyncio.sleep(0.02)
     return {"status": "ok", "order_id": str(uuid.uuid4()), "deployment_version": state["current_version"]}
 
 @app.post("/demo/deploy/v2")
@@ -205,13 +238,18 @@ async def demo_status(limit: int = 100):
                 pass
 
     logs = list(_app_logs)[-min(max(limit, 1), 500):]
-    healthy = state["database_config"]["valid"]
+    healthy = (
+        state["active_scenario"] == "healthy"
+        and state["database_config"]["valid"]
+        and state["application_config"]["valid"]
+        and state["dependency"]["status"] == "available"
+    )
     return {
         "service": "checkout-service",
         "health": "pass" if healthy else "fail",
         "http_status": 200 if healthy else 503,
         "deployment": state,
-        "scenario": "healthy" if healthy else "bad-deployment-v2",
+        "scenario": "bad-deployment-v2" if state["active_scenario"] == "bad_deployment" else state["active_scenario"],
         "request_count": request_count,
         "error_count": error_count,
         "error_rate": error_count / request_count if request_count else 0.0,
@@ -243,3 +281,19 @@ async def spa_fallback(frontend_path: str, request: Request):
     if index_file.is_file():
         return FileResponse(index_file)
     return JSONResponse(status_code=503, content={"status": "demo frontend build unavailable"})
+
+
+@app.get("/demo/scenarios")
+async def demo_scenarios():
+    from app.deployment import SCENARIOS
+    return {"available": True, "scenarios": [{"name": name, "description": description} for name, description in SCENARIOS.items()]}
+
+@app.post("/demo/scenario/{name}")
+async def demo_activate_scenario(name: str):
+    from app.deployment import activate_scenario
+    try:
+        state = activate_scenario(name)
+        log.warning("Demo scenario activated", extra={"endpoint": f"/demo/scenario/{name}", "request_id": "demo-scenario", "error_type": name, "deployment_version": state["current_version"]})
+        return state
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})

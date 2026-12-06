@@ -300,3 +300,10 @@ button {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.scenario-grid { display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:8px;margin-top:12px }
+.scenario-grid button { min-height:82px;text-align:left;border:1px solid #334b67;border-radius:8px;background:#111f31;color:#dbeafe;padding:12px }
+.scenario-grid button strong { display:block;font-size:13px }
+.scenario-grid button small { display:block;color:#8297ad;margin-top:7px;line-height:1.35 }
+.scenario-grid button.scenario-active { border-color:#ef4444;background:#30191d;box-shadow:0 0 0 1px #9f2d33 }
+@media (max-width:900px){.scenario-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.scenario-grid{grid-template-columns:1fr}}
