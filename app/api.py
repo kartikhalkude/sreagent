@@ -58,7 +58,7 @@ async def mcp_call(name: str, arguments: Optional[dict] = None):
                     return {"text": text}
             return {"available": False, "error": "MCP tool returned no data"}
     except Exception as exc:
-        return {"available": False, "error": str(exc)}
+        return {"available": False, "error": f"{type(exc).__name__}: {exc}", "mcp_url": configured_url if 'configured_url' in locals() else MCP_URL}
 
 
 class LLMConfigurationRequest(BaseModel):

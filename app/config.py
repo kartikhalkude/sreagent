@@ -19,7 +19,10 @@ def get_server_port(default: int) -> int:
 
 
 MODE = os.getenv("MODE", "local")
-DEMO_APP_URL = os.getenv("DEMO_APP_URL", "")
+DEMO_APP_URL = os.getenv(
+    "DEMO_APP_URL",
+    "https://demo-app-ayke.onrender.com" if MODE == "render" else "",
+)
 APP_URL = os.getenv("APP_URL", DEMO_APP_URL or "http://127.0.0.1:8080")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8081/mcp")
 PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://127.0.0.1:9090")
