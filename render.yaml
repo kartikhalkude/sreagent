@@ -3,7 +3,7 @@ services:
     name: demo-app
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: npm install --prefix demo-frontend && npm run build --prefix demo-frontend && pip install -r requirements.txt
     startCommand: python scripts/start_app.py
     healthCheckPath: /health
     envVars:

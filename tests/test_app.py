@@ -26,10 +26,22 @@ def test_faulty_deployment_and_recovery():
     deployed = client.post("/demo/deploy/v2")
     assert deployed.status_code == 200
     assert deployed.json()["current_version"] == "v2"
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "fail"
+    assert health.json()["deployment_version"] == "v2"
+
     checkout = client.get("/checkout")
     assert checkout.status_code == 503
     assert checkout.json()["error"] == "DatabaseConnectionError"
+
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert "http_request_errors_total" in metrics.text
+
     rollback = client.post("/demo/rollback/v1")
     assert rollback.status_code == 200
     assert rollback.json()["current_version"] == "v1"
+    assert client.get("/health").status_code == 200
     assert client.get("/checkout").status_code == 200

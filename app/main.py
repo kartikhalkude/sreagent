@@ -4,9 +4,11 @@ import uuid
 import time
 from collections import deque
 from fastapi import FastAPI, Request
-from fastapi.responses import Response, JSONResponse
+from fastapi.responses import Response, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from pathlib import Path
 
 from app.deployment import get_deployment
 from app.logging_config import configure_logging
@@ -61,9 +63,14 @@ async def health():
     healthy = state["database_config"]["valid"]
     SERVICE_HEALTH.labels("checkout-service").set(1 if healthy else 0)
     DEPLOYMENT_VERSION.labels("checkout-service", state["current_version"]).set(1)
-    if healthy:
-        return {"status": "pass", "service": "checkout-service", "deployment_version": state["current_version"]}
-    return JSONResponse(status_code=503, content={"status": "fail", "service": "checkout-service", "deployment_version": state["current_version"]})
+    # Keep liveness available during a real application incident. Render restarts
+    # or marks services unhealthy based on probe status, which must not be driven
+    # by degraded checkout behavior. Readiness/degradation is reported in the body.
+    return {
+        "status": "pass" if healthy else "fail",
+        "service": "checkout-service",
+        "deployment_version": state["current_version"],
+    }
 
 @app.get("/checkout")
 async def checkout(request: Request):
@@ -138,3 +145,75 @@ async def reset_environment():
     HTTP_LATENCY.clear()
     SERVICE_HEALTH.labels("checkout-service").set(1)
     return {"status": "reset", "deployment": state}
+
+@app.get("/demo/status")
+async def demo_status(limit: int = 100):
+    state = get_deployment()
+    telemetry_text = generate_latest().decode("utf-8")
+
+    request_count = 0
+    error_count = 0
+    latency_sum = 0.0
+    latency_count = 0.0
+
+    for line in telemetry_text.splitlines():
+        if line.startswith("http_requests_total") and not line.startswith("http_requests_total_created"):
+            try:
+                request_count += int(float(line.rsplit(" ", 1)[1]))
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("http_request_errors_total") and not line.startswith("http_request_errors_total_created"):
+            try:
+                error_count += int(float(line.rsplit(" ", 1)[1]))
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("http_request_duration_seconds_sum"):
+            try:
+                latency_sum += float(line.rsplit(" ", 1)[1])
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("http_request_duration_seconds_count"):
+            try:
+                latency_count += float(line.rsplit(" ", 1)[1])
+            except (IndexError, ValueError):
+                pass
+
+    logs = list(_app_logs)[-min(max(limit, 1), 500):]
+    healthy = state["database_config"]["valid"]
+    return {
+        "service": "checkout-service",
+        "health": "pass" if healthy else "fail",
+        "http_status": 200 if healthy else 503,
+        "deployment": state,
+        "scenario": "healthy" if healthy else "bad-deployment-v2",
+        "request_count": request_count,
+        "error_count": error_count,
+        "error_rate": error_count / request_count if request_count else 0.0,
+        "average_latency_seconds": latency_sum / latency_count if latency_count else 0.0,
+        "logs": list(reversed(logs)),
+        "incident_active": not healthy,
+    }
+
+DEMO_FRONTEND_DIST = Path(__file__).resolve().parents[1] / "demo-frontend" / "dist"
+DEMO_FRONTEND_ASSETS = DEMO_FRONTEND_DIST / "assets"
+if DEMO_FRONTEND_ASSETS.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(DEMO_FRONTEND_ASSETS)), name="demo-assets")
+
+
+@app.get("/")
+async def read_root():
+    index_file = DEMO_FRONTEND_DIST / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
+    return JSONResponse(status_code=503, content={"status": "demo frontend build unavailable", "build": "Run npm run build in demo-frontend"})
+
+
+@app.get("/{frontend_path:path}")
+async def spa_fallback(frontend_path: str, request: Request):
+    reserved_prefixes = ("api/", "demo/", "health", "metrics", "checkout", "logs/")
+    if frontend_path.startswith(reserved_prefixes):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    index_file = DEMO_FRONTEND_DIST / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
+    return JSONResponse(status_code=503, content={"status": "demo frontend build unavailable"})
