@@ -34,7 +34,16 @@ def add_activity(action: str, result: str):
 
 async def mcp_call(name: str, arguments: Optional[dict] = None):
     try:
-        async with Client(MCP_URL) as client:
+        configured_url = os.getenv("MCP_URL", MCP_URL).strip()
+        if not configured_url.startswith(("http://", "https://")):
+            raw_port = os.getenv("PORT", "10000").strip()
+            try:
+                port = int(raw_port)
+            except (TypeError, ValueError):
+                port = 10000
+            configured_url = f"http://127.0.0.1:{port}/mcp/"
+
+        async with Client(configured_url) as client:
             result = await client.call_tool(name, arguments or {})
             if getattr(result, "is_error", False):
                 raise RuntimeError("MCP tool returned an error")
