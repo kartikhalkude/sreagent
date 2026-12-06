@@ -28,9 +28,21 @@ interface DemoStatus {
 
 interface Scenario { name: string; description: string }
 
-async function getJson(path: string) {
-  const response = await fetch(path)
+const DEMO_API_URL = (
+  import.meta.env.VITE_API_URL?.trim()
+  || (import.meta.env.PROD
+    ? 'https://demo-app-ayke.onrender.com'
+    : 'http://127.0.0.1:8080')
+).replace(/\/$/, '')
+
+async function apiFetch(path: string, options?: RequestInit) {
+  const response = await fetch(`${DEMO_API_URL}${path}`, options)
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  return response
+}
+
+async function getJson(path: string) {
+  const response = await apiFetch(path)
   return response.json()
 }
 
@@ -75,7 +87,7 @@ export default function App() {
 
   const activateScenario = async (name: string) => {
     try {
-      await fetch(`/demo/scenario/${name}`, { method: 'POST' })
+      await apiFetch(`/demo/scenario/${name}`, { method: 'POST' })
       await refresh()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Scenario activation failed')
@@ -87,7 +99,7 @@ export default function App() {
   const generateTraffic = async (count = 20) => {
     setGenerating(true)
     try {
-      await Promise.all(Array.from({ length: count }, () => fetch('/checkout')))
+      await Promise.all(Array.from({ length: count }, () => apiFetch('/checkout')))
       await refresh()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Traffic generation failed')
