@@ -27,4 +27,4 @@ services:
       - key: OPENROUTER_API_KEY
         sync: false
       - key: DEMO_APP_URL
-        sync: false
+        value: https://demo-app-ayke.onrender.com
