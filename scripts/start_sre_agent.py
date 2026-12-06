@@ -9,7 +9,8 @@ if str(ROOT) not in sys.path:
 
 if __name__ == "__main__":
     if os.getenv("MODE", "render") == "render":
-        os.environ["APP_URL"] = os.getenv("DEMO_APP_URL", "")
+        demo_url = os.getenv("DEMO_APP_URL", "https://demo-app-ayke.onrender.com").strip()
+        os.environ["APP_URL"] = demo_url or "https://demo-app-ayke.onrender.com"
 
     raw_port = os.getenv("PORT", "10000").strip()
     try:

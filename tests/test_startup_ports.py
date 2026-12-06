@@ -1,4 +1,5 @@
 import os
+import importlib
 
 from app.config import get_safe_int, get_server_port
 
@@ -28,3 +29,14 @@ def test_empty_app_and_mcp_ports(monkeypatch):
     monkeypatch.setenv("MCP_PORT", "")
     assert get_safe_int("APP_PORT", 8080) == 8080
     assert get_safe_int("MCP_PORT", 8081) == 8081
+
+
+def test_render_app_url_falls_back_to_demo_url(monkeypatch):
+    monkeypatch.setenv("MODE", "render")
+    monkeypatch.setenv("DEMO_APP_URL", "https://demo-app-ayke.onrender.com")
+    monkeypatch.setenv("APP_URL", "")
+
+    import app.config
+    importlib.reload(app.config)
+
+    assert app.config.APP_URL == "https://demo-app-ayke.onrender.com"
