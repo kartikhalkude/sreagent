@@ -2,6 +2,7 @@ import asyncio
 import logging
 import uuid
 import time
+from contextlib import asynccontextmanager
 from collections import deque
 from fastapi import FastAPI, Request
 from fastapi.responses import Response, JSONResponse, FileResponse
@@ -14,7 +15,32 @@ from app.deployment import get_deployment
 from app.logging_config import configure_logging
 from app.metrics import HTTP_REQUESTS, HTTP_ERRORS, HTTP_LATENCY, SERVICE_HEALTH, DEPLOYMENT_VERSION
 
-app = FastAPI(title="checkout-service")
+from app.config import MODE
+
+_mcp_manager = None
+if MODE == "render":
+    from mcp_server.server import mcp
+    mcp_app = mcp.streamable_http_app(
+        streamable_http_path="/",
+        json_response=True,
+        stateless_http=True,
+        host="0.0.0.0",
+    )
+    _mcp_manager = mcp_app.routes[0].app.session_manager
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    if _mcp_manager is not None:
+        async with _mcp_manager.run():
+            yield
+    else:
+        yield
+
+app = FastAPI(title="checkout-service", lifespan=lifespan)
+
+if MODE == "render":
+    app.mount("/mcp", mcp_app)
+
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 from app.api import router as api_router
 app.include_router(api_router)
